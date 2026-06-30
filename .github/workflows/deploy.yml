@@ -1,4 +1,4 @@
-﻿name: Deploy to GitHub Pages
+﻿name: Corrigir deploy GitHub Pages
 
 on:
   push:
@@ -34,10 +34,35 @@ jobs:
       - name: Gerar build
         run: npm run build
 
+      - name: Ver arquivos gerados
+        run: |
+          echo "Pastas geradas:"
+          find . -maxdepth 4 -type d | sort
+          echo "Arquivos index.html encontrados:"
+          find . -maxdepth 5 -name "index.html" -print
+
+      - name: Preparar pasta de publicação
+        shell: bash
+        run: |
+          if [ -f "dist/client/index.html" ]; then
+            cp -R dist/client ./publicacao
+          elif [ -f "dist/index.html" ]; then
+            cp -R dist ./publicacao
+          elif [ -f ".output/public/index.html" ]; then
+            cp -R .output/public ./publicacao
+          elif [ -f ".output/client/index.html" ]; then
+            cp -R .output/client ./publicacao
+          elif [ -f "build/index.html" ]; then
+            cp -R build ./publicacao
+          else
+            echo "ERRO: não encontrei index.html em nenhuma pasta publicável."
+            exit 1
+          fi
+
       - name: Enviar build para GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist
+          path: ./publicacao
 
   deploy:
     needs: build
