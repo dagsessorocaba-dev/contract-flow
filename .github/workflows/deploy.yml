@@ -1,4 +1,4 @@
-﻿name: Corrigir deploy GitHub Pages
+name: Publicar site no GitHub Pages
 
 on:
   push:
@@ -34,30 +34,69 @@ jobs:
       - name: Gerar build
         run: npm run build
 
-      - name: Ver arquivos gerados
-        run: |
-          echo "Pastas geradas:"
-          find . -maxdepth 4 -type d | sort
-          echo "Arquivos index.html encontrados:"
-          find . -maxdepth 5 -name "index.html" -print
-
       - name: Preparar pasta de publicação
         shell: bash
         run: |
+          set -e
+
+          echo "=== Procurando saídas do build ==="
+          find . \
+            -path "./node_modules" -prune -o \
+            -path "./.git" -prune -o \
+            -maxdepth 8 \
+            \( -name "index.html" -o -name "_shell.html" -o -name "200.html" \) \
+            -print
+
+          rm -rf publicacao
+
           if [ -f "dist/client/index.html" ]; then
-            cp -R dist/client ./publicacao
+            cp -R dist/client publicacao
+
           elif [ -f "dist/index.html" ]; then
-            cp -R dist ./publicacao
+            cp -R dist publicacao
+
           elif [ -f ".output/public/index.html" ]; then
-            cp -R .output/public ./publicacao
+            cp -R .output/public publicacao
+
           elif [ -f ".output/client/index.html" ]; then
-            cp -R .output/client ./publicacao
+            cp -R .output/client publicacao
+
           elif [ -f "build/index.html" ]; then
-            cp -R build ./publicacao
+            cp -R build publicacao
+
           else
-            echo "ERRO: não encontrei index.html em nenhuma pasta publicável."
-            exit 1
+            SHELL_FILE=$(find . \
+              -path "./node_modules" -prune -o \
+              -path "./.git" -prune -o \
+              -name "_shell.html" \
+              -print | head -n 1)
+
+            if [ -n "$SHELL_FILE" ]; then
+              SHELL_DIR=$(dirname "$SHELL_FILE")
+              echo "Usando shell estático encontrado em: $SHELL_FILE"
+              cp -R "$SHELL_DIR" publicacao
+              cp "publicacao/_shell.html" "publicacao/index.html"
+            else
+              echo "ERRO: não encontrei index.html nem _shell.html."
+              echo "Pastas existentes depois do build:"
+              find . \
+                -path "./node_modules" -prune -o \
+                -path "./.git" -prune -o \
+                -maxdepth 5 -type d -print | sort
+              exit 1
+            fi
           fi
+
+          # GitHub Pages: evita processamento Jekyll e ajuda em rotas SPA
+          touch publicacao/.nojekyll
+
+          # Fallback para rotas internas em apps SPA
+          if [ -f "publicacao/index.html" ]; then
+            cp publicacao/index.html publicacao/404.html
+          fi
+
+          echo "=== Conteúdo que será publicado ==="
+          find publicacao -maxdepth 3 -type f | sort | head -n 80
 
       - name: Enviar build para GitHub Pages
         uses: actions/upload-pages-artifact@v3
